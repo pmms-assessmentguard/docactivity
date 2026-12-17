@@ -40,6 +40,7 @@
       outline: none;
     }
     input:focus, textarea:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+    input:disabled, textarea:disabled { background: #f3f4f6; color: #6b7280; cursor: not-allowed; }
     .prompt-box {
       background: #f0f5ff;
       border-left: 4px solid #2563eb;
@@ -97,9 +98,105 @@
       font-size: 0.78rem;
       color: #9ca3af;
     }
+
+    /* Full-screen overlay modals */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 24, 39, 0.78);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 9999;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 520px;
+      background: #ffffff;
+      border-radius: 14px;
+      padding: 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+      text-align: left;
+    }
+    .modal-card h2 {
+      margin: 0 0 10px;
+      font-size: 1.35rem;
+      color: #111827;
+    }
+    .modal-quote {
+      margin: 0 0 16px;
+      padding: 12px 14px;
+      background: #f9fafb;
+      border-left: 4px solid #2563eb;
+      border-radius: 6px;
+      font-style: italic;
+      color: #374151;
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+    .modal-quote span {
+      display: block;
+      margin-top: 6px;
+      font-style: normal;
+      font-weight: 600;
+      font-size: 0.85rem;
+      color: #6b7280;
+    }
+    .modal-card p {
+      margin: 0 0 12px;
+      color: #4b5563;
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
+    .modal-card ul {
+      margin: 0 0 18px;
+      padding-left: 20px;
+      color: #374151;
+      font-size: 0.93rem;
+      line-height: 1.6;
+    }
+    .modal-card .danger-title {
+      color: #b91c1c;
+    }
+    .hidden {
+      display: none !important;
+    }
   </style>
 </head>
 <body>
+
+  <!-- Pre-Start Full-Screen Reminder Pop-Up -->
+  <div id="reminderModal" class="modal-overlay">
+    <div class="modal-card">
+      <h2>Before You Start</h2>
+      <blockquote class="modal-quote">
+        "It is better to fail in originality than to succeed in imitation."
+        <span>— Herman Melville</span>
+      </blockquote>
+      <p>Please read these academic integrity rules carefully before answering:</p>
+      <ul>
+        <li><strong>No Copy-Pasting:</strong> Pasting, drag-and-drop, and right-click pasting are disabled and logged.</li>
+        <li><strong>3-Strike Tab Switch Rule:</strong> Do not switch tabs, minimize the browser, or leave this window. Leaving <strong>3 times</strong> will automatically <strong>block you from answering</strong>.</li>
+        <li><strong>Original Work Only:</strong> Use your <code>@pmms.edu.ph</code> institutional email and type your answer directly in the box.</li>
+      </ul>
+      <button type="button" id="startBtn">I Understand, Start Activity</button>
+      <div class="footer">© WARRADAZA</div>
+    </div>
+  </div>
+
+  <!-- Lockout Full-Screen Modal (Triggered at 3 Tab Switches) -->
+  <div id="lockoutModal" class="modal-overlay hidden">
+    <div class="modal-card" style="text-align: center;">
+      <h2 class="danger-title">Activity Locked</h2>
+      <p>You have switched tabs or left this window <strong>3 times</strong>. Your access to this activity has been <strong>blocked</strong>.</p>
+      <p style="font-size: 0.88rem; color: #6b7280;">Please notify your teacher if you believe this was a mistake.</p>
+      <div class="footer">© WARRADAZA</div>
+    </div>
+  </div>
+
   <div class="container">
     <div id="form-view">
       <h1 id="pageTitle">Written Response Activity</h1>
@@ -140,7 +237,7 @@
 
         <div class="status-bar">
           <span id="wordCount">Words: 0</span>
-          <span id="flags">Paste blocks: 0 | Tab switches: 0</span>
+          <span id="flags">Paste blocks: 0 | Tab switches: 0 / 3</span>
         </div>
 
         <div id="warningMsg" class="warning"></div>
@@ -159,7 +256,11 @@
 
   <script>
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz7BgDz06PBTczjf8rVgKidJVCXieXlYUu49tU6lXz_FPKfWMhZGL-ngV-OPfFfza87Vg/exec";
+    const MAX_TAB_SWITCHES = 3;
 
+    const reminderModal = document.getElementById("reminderModal");
+    const lockoutModal = document.getElementById("lockoutModal");
+    const startBtn = document.getElementById("startBtn");
     const pageTitleEl = document.getElementById("pageTitle");
     const pageSubtitleEl = document.getElementById("pageSubtitle");
     const promptValueEl = document.getElementById("promptValue");
@@ -172,6 +273,9 @@
 
     let pasteAttempts = 0;
     let tabSwitches = 0;
+    let isStarted = false;
+    let isLocked = false;
+    let isSubmitted = false;
 
     async function loadQuestion() {
       const urlParams = new URLSearchParams(window.location.search);
@@ -194,20 +298,40 @@
     }
     loadQuestion();
 
+    startBtn.addEventListener("click", () => {
+      isStarted = true;
+      reminderModal.classList.add("hidden");
+    });
+
+    function updateFlags() {
+      flagsEl.textContent = `Paste blocks: ${pasteAttempts} | Tab switches: ${tabSwitches} / ${MAX_TAB_SWITCHES}`;
+    }
+
     function showWarning(text) {
       warningMsg.textContent = text;
       warningMsg.style.display = "block";
-      flagsEl.textContent = `Paste blocks: ${pasteAttempts} | Tab switches: ${tabSwitches}`;
+      updateFlags();
       clearTimeout(window._warnTimer);
       window._warnTimer = setTimeout(() => {
-        warningMsg.style.display = "none";
-      }, 4000);
+        if (!isLocked) warningMsg.style.display = "none";
+      }, 4500);
+    }
+
+    function lockStudentOut() {
+      isLocked = true;
+      document.getElementById("name").disabled = true;
+      document.getElementById("section").disabled = true;
+      document.getElementById("email").disabled = true;
+      answerBox.disabled = true;
+      submitBtn.disabled = true;
+      updateFlags();
+      lockoutModal.classList.remove("hidden");
     }
 
     ["paste", "drop", "contextmenu"].forEach(evt => {
       answerBox.addEventListener(evt, (e) => {
         e.preventDefault();
-        if (evt === "paste" || evt === "drop") {
+        if (!isLocked && (evt === "paste" || evt === "drop")) {
           pasteAttempts++;
           showWarning("Pasting and drag-and-drop are disabled. This attempt has been logged.");
         }
@@ -220,23 +344,32 @@
         (e.shiftKey && e.key === "Insert");
       if (isPaste) {
         e.preventDefault();
-        pasteAttempts++;
-        showWarning("Keyboard paste shortcut blocked. This attempt has been logged.");
+        if (!isLocked) {
+          pasteAttempts++;
+          showWarning("Keyboard paste shortcut blocked. This attempt has been logged.");
+        }
       }
     });
 
     answerBox.addEventListener("beforeinput", (e) => {
       if (e.inputType === "insertFromPaste" || e.inputType === "insertFromDrop") {
         e.preventDefault();
-        pasteAttempts++;
-        showWarning("Pasting from clipboard is blocked. This attempt has been logged.");
+        if (!isLocked) {
+          pasteAttempts++;
+          showWarning("Pasting from clipboard is blocked. This attempt has been logged.");
+        }
       }
     });
 
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden && document.getElementById("form-view").style.display !== "none") {
+      if (document.hidden && isStarted && !isSubmitted && !isLocked) {
         tabSwitches++;
-        flagsEl.textContent = `Paste blocks: ${pasteAttempts} | Tab switches: ${tabSwitches}`;
+        if (tabSwitches >= MAX_TAB_SWITCHES) {
+          lockStudentOut();
+        } else {
+          const left = MAX_TAB_SWITCHES - tabSwitches;
+          showWarning(`Warning: You switched tabs (${tabSwitches}/${MAX_TAB_SWITCHES}). ${left} more switch${left === 1 ? "" : "es"} will block you from answering.`);
+        }
       }
     });
 
@@ -247,6 +380,7 @@
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (isLocked) return;
 
       const email = document.getElementById("email").value.trim().toLowerCase();
       if (!email.endsWith("@pmms.edu.ph")) {
@@ -275,6 +409,7 @@
           body: JSON.stringify(payload)
         });
 
+        isSubmitted = true;
         document.getElementById("form-view").style.display = "none";
         document.getElementById("success-view").style.display = "block";
       } catch (err) {
