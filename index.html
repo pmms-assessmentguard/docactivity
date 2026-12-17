@@ -102,8 +102,8 @@
 <body>
   <div class="container">
     <div id="form-view">
-      <h1>Written Response Activity</h1>
-      <p class="subtitle">Copy-pasting, drag-and-drop, and right-click paste are disabled. Please type your original answer directly below.</p>
+      <h1 id="pageTitle">Written Response Activity</h1>
+      <p class="subtitle" id="pageSubtitle">Copy-pasting, drag-and-drop, and right-click paste are disabled. Please type your original answer directly below.</p>
 
       <form id="responseForm">
         <div class="grid">
@@ -122,7 +122,7 @@
         </div>
 
         <div class="prompt-box" id="promptText">
-          <strong>Question / Prompt:</strong> Explain in 1–2 paragraphs why academic integrity matters in your chosen career field.
+          <strong>Question / Prompt:</strong> <span id="promptValue">Loading question...</span>
         </div>
 
         <label for="answer">Your Answer (Typing Only)</label>
@@ -158,8 +158,11 @@
   </div>
 
   <script>
-    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyqCPIW0abuxhp51Vnei_OTwSMSgxe5Ga0RMGKab1so1wIFwLOODxEOjnr_9cQsMHPbAw/exec";
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz7BgDz06PBTczjf8rVgKidJVCXieXlYUu49tU6lXz_FPKfWMhZGL-ngV-OPfFfza87Vg/exec";
 
+    const pageTitleEl = document.getElementById("pageTitle");
+    const pageSubtitleEl = document.getElementById("pageSubtitle");
+    const promptValueEl = document.getElementById("promptValue");
     const answerBox = document.getElementById("answer");
     const warningMsg = document.getElementById("warningMsg");
     const wordCountEl = document.getElementById("wordCount");
@@ -169,6 +172,27 @@
 
     let pasteAttempts = 0;
     let tabSwitches = 0;
+
+    async function loadQuestion() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const qOverride = urlParams.get("q");
+
+      if (qOverride) {
+        promptValueEl.textContent = qOverride;
+        return;
+      }
+
+      try {
+        const res = await fetch(SCRIPT_URL);
+        const data = await res.json();
+        if (data.title) pageTitleEl.textContent = data.title;
+        if (data.subtitle) pageSubtitleEl.textContent = data.subtitle;
+        if (data.prompt) promptValueEl.textContent = data.prompt;
+      } catch (err) {
+        promptValueEl.textContent = "Unable to load question. Please refresh the page.";
+      }
+    }
+    loadQuestion();
 
     function showWarning(text) {
       warningMsg.textContent = text;
@@ -237,7 +261,7 @@
         name: document.getElementById("name").value.trim(),
         section: document.getElementById("section").value.trim(),
         email,
-        prompt: document.getElementById("promptText").innerText.replace("Question / Prompt:", "").trim(),
+        prompt: promptValueEl.textContent.trim(),
         answer: answerBox.value.trim(),
         pasteAttempts,
         tabSwitches
