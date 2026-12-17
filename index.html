@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PMMS No-Paste Response Portal</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 24px 16px;
+      background: #f4f6f8;
+      color: #1f2937;
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 720px;
+      background: #ffffff;
+      padding: 28px;
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.4rem; }
+    .subtitle { margin: 0 0 20px; color: #6b7280; font-size: 0.92rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 5px; }
+    input, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    input:focus, textarea:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+    .prompt-box {
+      background: #f0f5ff;
+      border-left: 4px solid #2563eb;
+      padding: 12px 14px;
+      border-radius: 6px;
+      margin-bottom: 14px;
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
+    textarea {
+      min-height: 220px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: #6b7280;
+    }
+    .warning {
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: #fef2f2;
+      color: #b91c1c;
+      border: 1px solid #fecaca;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      display: none;
+    }
+    button {
+      margin-top: 18px;
+      width: 100%;
+      padding: 12px;
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    button:disabled { background: #93c5fd; cursor: not-allowed; }
+    .success-box {
+      display: none;
+      text-align: center;
+      padding: 28px 16px;
+    }
+    .footer {
+      margin-top: 18px;
+      text-align: center;
+      font-size: 0.78rem;
+      color: #9ca3af;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="form-view">
+      <h1>Written Response Activity</h1>
+      <p class="subtitle">Copy-pasting, drag-and-drop, and right-click paste are disabled. Please type your original answer directly below.</p>
+
+      <form id="responseForm">
+        <div class="grid">
+          <div>
+            <label for="name">Full Name</label>
+            <input type="text" id="name" placeholder="Last Name, First Name" required />
+          </div>
+          <div>
+            <label for="section">Section</label>
+            <input type="text" id="section" placeholder="e.g., 12 ABM A1" required />
+          </div>
+          <div>
+            <label for="email">Institutional Email</label>
+            <input type="email" id="email" placeholder="name@pmms.edu.ph" required />
+          </div>
+        </div>
+
+        <div class="prompt-box" id="promptText">
+          <strong>Question / Prompt:</strong> Explain in 1–2 paragraphs why academic integrity matters in your chosen career field.
+        </div>
+
+        <label for="answer">Your Answer (Typing Only)</label>
+        <textarea
+          id="answer"
+          placeholder="Start typing your answer here..."
+          required
+          onpaste="return false;"
+          ondrop="return false;"
+          oncontextmenu="return false;"
+          autocomplete="off"
+          autocorrect="off"
+          spellcheck="true"
+        ></textarea>
+
+        <div class="status-bar">
+          <span id="wordCount">Words: 0</span>
+          <span id="flags">Paste blocks: 0 | Tab switches: 0</span>
+        </div>
+
+        <div id="warningMsg" class="warning"></div>
+
+        <button type="submit" id="submitBtn">Submit Answer</button>
+      </form>
+    </div>
+
+    <div id="success-view" class="success-box">
+      <h2>Response Submitted</h2>
+      <p>Your answer has been recorded. You may now close this tab.</p>
+    </div>
+
+    <div class="footer">© WARRADAZA</div>
+  </div>
+
+  <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyqCPIW0abuxhp51Vnei_OTwSMSgxe5Ga0RMGKab1so1wIFwLOODxEOjnr_9cQsMHPbAw/exec";
+
+    const answerBox = document.getElementById("answer");
+    const warningMsg = document.getElementById("warningMsg");
+    const wordCountEl = document.getElementById("wordCount");
+    const flagsEl = document.getElementById("flags");
+    const submitBtn = document.getElementById("submitBtn");
+    const form = document.getElementById("responseForm");
+
+    let pasteAttempts = 0;
+    let tabSwitches = 0;
+
+    function showWarning(text) {
+      warningMsg.textContent = text;
+      warningMsg.style.display = "block";
+      flagsEl.textContent = `Paste blocks: ${pasteAttempts} | Tab switches: ${tabSwitches}`;
+      clearTimeout(window._warnTimer);
+      window._warnTimer = setTimeout(() => {
+        warningMsg.style.display = "none";
+      }, 4000);
+    }
+
+    ["paste", "drop", "contextmenu"].forEach(evt => {
+      answerBox.addEventListener(evt, (e) => {
+        e.preventDefault();
+        if (evt === "paste" || evt === "drop") {
+          pasteAttempts++;
+          showWarning("Pasting and drag-and-drop are disabled. This attempt has been logged.");
+        }
+      });
+    });
+
+    answerBox.addEventListener("keydown", (e) => {
+      const isPaste =
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") ||
+        (e.shiftKey && e.key === "Insert");
+      if (isPaste) {
+        e.preventDefault();
+        pasteAttempts++;
+        showWarning("Keyboard paste shortcut blocked. This attempt has been logged.");
+      }
+    });
+
+    answerBox.addEventListener("beforeinput", (e) => {
+      if (e.inputType === "insertFromPaste" || e.inputType === "insertFromDrop") {
+        e.preventDefault();
+        pasteAttempts++;
+        showWarning("Pasting from clipboard is blocked. This attempt has been logged.");
+      }
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && document.getElementById("form-view").style.display !== "none") {
+        tabSwitches++;
+        flagsEl.textContent = `Paste blocks: ${pasteAttempts} | Tab switches: ${tabSwitches}`;
+      }
+    });
+
+    answerBox.addEventListener("input", () => {
+      const words = answerBox.value.trim().split(/\s+/).filter(Boolean).length;
+      wordCountEl.textContent = `Words: ${words}`;
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const email = document.getElementById("email").value.trim().toLowerCase();
+      if (!email.endsWith("@pmms.edu.ph")) {
+        showWarning("Please use your @pmms.edu.ph institutional email.");
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Submitting...";
+
+      const payload = {
+        name: document.getElementById("name").value.trim(),
+        section: document.getElementById("section").value.trim(),
+        email,
+        prompt: document.getElementById("promptText").innerText.replace("Question / Prompt:", "").trim(),
+        answer: answerBox.value.trim(),
+        pasteAttempts,
+        tabSwitches
+      };
+
+      try {
+        await fetch(SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify(payload)
+        });
+
+        document.getElementById("form-view").style.display = "none";
+        document.getElementById("success-view").style.display = "block";
+      } catch (err) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Submit Answer";
+        showWarning("Submission failed. Please check your internet connection and try again.");
+      }
+    });
+  </script>
+</body>
+</html>
